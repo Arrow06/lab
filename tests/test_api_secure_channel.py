@@ -1,6 +1,7 @@
 import base64
 import json
 import re
+from datetime import datetime, timezone
 
 import pytest
 
@@ -57,7 +58,10 @@ def test_full_secure_channel_scenario(client):
 def test_create_session_returns_confirmation(client):
     response, session_id, _ = register(client)
     assert response.status_code == 201
-    assert response.json() == {"sessionId": session_id, "status": "confirmed"}
+    body = response.json()
+    assert body["sessionId"] == session_id
+    assert body["status"] == "confirmed"
+    assert body["expiredAt"].endswith("Z")
 
 
 def test_create_session_duplicate_returns_409(client):
@@ -124,5 +128,8 @@ def test_message_encrypted_with_other_key_returns_400(client):
 def test_client_raises_server_error_for_unknown_session(client):
     channel = SecureChannelClient(client)
     response, session_id, aes_key = register(client)
+    unknown = Session(
+        session_id=session_id + 1_000_000, rsa_id=1, aes_key=aes_key, expired_at=datetime.now(timezone.utc)
+    )
     with pytest.raises(ServerError, match="404"):
-        channel.send_message(Session(session_id=session_id + 1_000_000, rsa_id=1, aes_key=aes_key), "hi")
+        channel.send_message(unknown, "hi")

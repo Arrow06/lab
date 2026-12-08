@@ -1,8 +1,10 @@
 import json
+import os
+from collections.abc import Callable
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI, Header, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -16,12 +18,15 @@ from .schemas import (
     RsaPublicKeyResponse,
     SessionConfirmation,
 )
-from .storage import RsaKeyStorage, SessionStorage
+from .storage import RsaKeyStorage, Session, SessionStorage
 
 INITIAL_RSA_KEYS = 10
+SESSION_EXPIRED_STATUS = 440
+SESSION_EXPIRES_IN_MINUTES = float(os.environ.get("SESSION_EXPIRES_IN_MINUTES", "1"))
 
 DESCRIPTION = """
-Laboratory work No. 6 — distributed system with an encrypted communication channel.
+Laboratory works No. 6–7 — distributed system with an encrypted communication channel,
+session expiration and data integrity checks.
 
 * **crypto-keys** — generation and retrieval of RSA key pairs (RSA-2048, OAEP/SHA-256).
 * **secure-channel** — key exchange and encrypted messaging (AES-256-CBC, PKCS7).
@@ -31,7 +36,10 @@ Key exchange flow:
 2. `POST /api/sessions` with `x-rsa-id` — session number, AES key and IV encrypted with that public key.
 3. `POST /api/messages` with `x-session-id` — AES-encrypted message; the reply is encrypted with the same key.
 
-All keys and cipher texts are transferred as base64 strings.
+A session is valid for a configured number of minutes (`SESSION_EXPIRES_IN_MINUTES`).
+Requests to an expired session are rejected with status **440**, the client then creates a new session.
+
+All keys and cipher texts are transferred as base64 strings, all times are in UTC.
 """
 
 TAGS = [
@@ -42,7 +50,15 @@ TAGS = [
 RSA_ID_HEADER = {"x-rsa-id": {"description": "Identifier of the RSA key pair", "schema": {"type": "integer"}}}
 
 
-def create_app(initial_keys: int = INITIAL_RSA_KEYS) -> FastAPI:
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def create_app(
+    initial_keys: int = INITIAL_RSA_KEYS,
+    session_expires_in: timedelta = timedelta(minutes=SESSION_EXPIRES_IN_MINUTES),
+    clock: Callable[[], datetime] = utc_now,
+) -> FastAPI:
     rsa_service = RsaService()
     aes_service = AesService()
     rsa_storage = RsaKeyStorage()
@@ -162,42 +178,62 @@ def create_app(initial_keys: int = INITIAL_RSA_KEYS) -> FastAPI:
                 status.HTTP_400_BAD_REQUEST,
                 "Session data cannot be decrypted or has invalid format",
             ) from exc
-        if not session_storage.add(session_id, aes_key):
+        session = Session(
+            session_id=session_id,
+            aes_key=aes_key,
+            expired_at=clock() + session_expires_in,
+        )
+        if not session_storage.add(session):
             raise HTTPException(
                 status.HTTP_409_CONFLICT, f"Session {session_id} already exists"
             )
-        return SessionConfirmation(session_id=session_id, status="confirmed")
+        return SessionConfirmation(
+            session_id=session_id, status="confirmed", expired_at=session.expired_at
+        )
+
+    def valid_session(
+        x_session_id: int = Header(alias="x-session-id", description="Session number", examples=[482913]),
+    ) -> Session:
+        session = session_storage.get(x_session_id)
+        if session is None:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND, f"Session {x_session_id} not found"
+            )
+        if session.is_valid and session.is_expired(clock()):
+            session_storage.invalidate(x_session_id)
+        if not session.is_valid:
+            raise HTTPException(
+                SESSION_EXPIRED_STATUS,
+                f"Session {x_session_id} expired at {session.expired_at:%Y-%m-%dT%H:%M:%SZ}",
+            )
+        return session
 
     @app.post(
         "/api/messages",
         tags=["secure-channel"],
         summary="Send an encrypted message",
         description="Decrypts the message with the AES key of the session from `x-session-id`, "
-        "appends `Received: <current date and time>`, encrypts the result with the same key "
-        "and returns it.",
+        "appends `Received: <current UTC date and time>`, encrypts the result with the same key "
+        "and returns it. If the session has expired, it is marked invalid and status 440 is returned.",
         response_model=EncryptedMessage,
         responses={
             400: {"model": ErrorResponse, "description": "Missing header or message cannot be decrypted"},
             404: {"model": ErrorResponse, "description": "Session not found"},
+            SESSION_EXPIRED_STATUS: {"model": ErrorResponse, "description": "Session expired"},
         },
     )
     def exchange_message(
         body: EncryptedMessage,
-        x_session_id: int = Header(alias="x-session-id", description="Session number", examples=[482913]),
+        session: Session = Depends(valid_session),
     ) -> EncryptedMessage:
-        aes_key = session_storage.get(x_session_id)
-        if aes_key is None:
-            raise HTTPException(
-                status.HTTP_404_NOT_FOUND, f"Session {x_session_id} not found"
-            )
         try:
-            text = aes_service.decrypt(aes_key, body.encrypted_message)
+            text = aes_service.decrypt(session.aes_key, body.encrypted_message)
         except Exception as exc:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "Message cannot be decrypted with the session key"
             ) from exc
-        reply = f"{text}. Received: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z}"
-        return EncryptedMessage(encrypted_message=aes_service.encrypt(aes_key, reply))
+        reply = f"{text}. Received: {clock():%Y-%m-%d %H:%M:%S} UTC"
+        return EncryptedMessage(encrypted_message=aes_service.encrypt(session.aes_key, reply))
 
     return app
 

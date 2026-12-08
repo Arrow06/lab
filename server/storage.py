@@ -1,6 +1,8 @@
 import itertools
 import random
 import threading
+from dataclasses import dataclass
+from datetime import datetime
 
 from crypto_common import AesKey, RsaKeys
 
@@ -33,18 +35,37 @@ class RsaKeyStorage:
             return len(self._keys)
 
 
+@dataclass
+class Session:
+    session_id: int
+    aes_key: AesKey
+    expired_at: datetime
+    is_valid: bool = True
+
+    def is_expired(self, now: datetime) -> bool:
+        return self.expired_at < now
+
+
 class SessionStorage:
     def __init__(self) -> None:
-        self._sessions: dict[int, AesKey] = {}
+        self._sessions: dict[int, Session] = {}
         self._lock = threading.Lock()
 
-    def add(self, session_id: int, aes_key: AesKey) -> bool:
+    def add(self, session: Session) -> bool:
         with self._lock:
-            if session_id in self._sessions:
+            if session.session_id in self._sessions:
                 return False
-            self._sessions[session_id] = aes_key
+            self._sessions[session.session_id] = session
             return True
 
-    def get(self, session_id: int) -> AesKey | None:
+    def get(self, session_id: int) -> Session | None:
         with self._lock:
             return self._sessions.get(session_id)
+
+    def invalidate(self, session_id: int) -> None:
+        with self._lock:
+            self._sessions[session_id].is_valid = False
+
+    def all(self) -> list[Session]:
+        with self._lock:
+            return list(self._sessions.values())

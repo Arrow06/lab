@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 
@@ -34,6 +36,11 @@ class CreateSessionRequest(BaseModel):
 class SessionConfirmation(BaseModel):
     session_id: int = Field(alias="sessionId", examples=[482913])
     status: str = Field(examples=["confirmed"])
+    expired_at: datetime = Field(
+        alias="expiredAt",
+        description="Time (UTC) after which the session becomes invalid",
+        examples=["2026-12-08T19:05:30Z"],
+    )
 
     model_config = {"populate_by_name": True}
 

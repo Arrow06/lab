@@ -1,13 +1,23 @@
 import json
 import secrets
 from dataclasses import dataclass
+from datetime import datetime
 
 import httpx
 
 from crypto_common import AesKey, AesService, RsaService
 
 
+SESSION_EXPIRED_STATUS = 440
+
+
 class ServerError(Exception):
+    def __init__(self, message: str, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+class SessionExpiredError(ServerError):
     pass
 
 
@@ -16,6 +26,7 @@ class Session:
     session_id: int
     rsa_id: int
     aes_key: AesKey
+    expired_at: datetime
 
 
 @dataclass(frozen=True)
@@ -57,7 +68,12 @@ class SecureChannelClient:
         body = response.json()
         if body.get("status") != "confirmed" or body.get("sessionId") != session_id:
             raise ServerError(f"Session was not confirmed: {body}")
-        return Session(session_id=session_id, rsa_id=rsa_id, aes_key=aes_key)
+        return Session(
+            session_id=session_id,
+            rsa_id=rsa_id,
+            aes_key=aes_key,
+            expired_at=datetime.fromisoformat(body["expiredAt"]),
+        )
 
     def send_message(self, session: Session, text: str) -> Exchange:
         encrypted_request = self._aes.encrypt(session.aes_key, text)
@@ -82,5 +98,6 @@ class SecureChannelClient:
                 detail = response.json().get("detail", response.text)
             except ValueError:
                 detail = response.text
-            raise ServerError(f"HTTP {response.status_code}: {detail}")
+            error = SessionExpiredError if response.status_code == SESSION_EXPIRED_STATUS else ServerError
+            raise error(f"HTTP {response.status_code}: {detail}", response.status_code)
         return response
