@@ -17,6 +17,7 @@ from .schemas import (
     RsaKeyIdResponse,
     RsaPublicKeyResponse,
     SessionConfirmation,
+    SessionInfo,
 )
 from .storage import RsaKeyStorage, Session, SessionStorage
 
@@ -39,6 +40,7 @@ Key exchange flow:
 
 A session is valid for a configured number of minutes (`SESSION_EXPIRES_IN_MINUTES`).
 Requests to an expired session are rejected with status **440**, the client then creates a new session.
+`GET /api/sessions` lists all sessions with their state and expiration time.
 
 All keys and cipher texts are transferred as base64 strings, all times are in UTC.
 """
@@ -192,6 +194,25 @@ def create_app(
         return SessionConfirmation(
             session_id=session_id, status="confirmed", expired_at=session.expired_at
         )
+
+    @app.get(
+        "/api/sessions",
+        tags=["secure-channel"],
+        summary="List all sessions",
+        description="Returns every session that exists or has existed on the server: its number, "
+        "state (`valid` / `invalid`) and expiration time in UTC. Secret keys are never returned.",
+        response_model=list[SessionInfo],
+    )
+    def list_sessions() -> list[SessionInfo]:
+        now = clock()
+        return [
+            SessionInfo(
+                session_id=session.session_id,
+                status="valid" if session.is_valid and not session.is_expired(now) else "invalid",
+                expired_at=session.expired_at,
+            )
+            for session in sorted(session_storage.all(), key=lambda s: s.expired_at)
+        ]
 
     def valid_session(
         x_session_id: int = Header(alias="x-session-id", description="Session number", examples=[482913]),

@@ -1,5 +1,7 @@
 from datetime import datetime
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -56,6 +58,18 @@ class EncryptedMessage(BaseModel):
         examples=["ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"],
         min_length=64,
         max_length=64,
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+class SessionInfo(BaseModel):
+    session_id: int = Field(alias="sessionId", description="Session number", examples=[482913])
+    status: Literal["valid", "invalid"] = Field(description="Session state", examples=["valid"])
+    expired_at: datetime = Field(
+        alias="expiredAt",
+        description="Session expiration time (UTC)",
+        examples=["2026-12-08T19:05:30Z"],
     )
 
     model_config = {"populate_by_name": True}

@@ -84,3 +84,38 @@ def test_client_creates_new_session_after_440(channel, clock, capsys):
     output = capsys.readouterr().out
     assert "440" in output
     assert "three. Received:" in output
+
+
+def list_sessions(channel):
+    response = channel._http.get("/api/sessions")
+    assert response.status_code == 200
+    return {item["sessionId"]: item for item in response.json()}
+
+
+def test_sessions_list_is_empty_on_start(channel):
+    assert list_sessions(channel) == {}
+
+
+def test_sessions_list_shows_state_and_expiration(channel, clock):
+    old = open_session(channel)
+    clock.advance(TTL + timedelta(seconds=1))
+    new = open_session(channel)
+    sessions = list_sessions(channel)
+    assert sessions[old.session_id]["status"] == "invalid"
+    assert sessions[new.session_id]["status"] == "valid"
+    assert sessions[new.session_id]["expiredAt"] == "2026-12-08T12:02:01Z"
+
+
+def test_sessions_list_keeps_invalidated_sessions(channel, clock):
+    session = open_session(channel)
+    clock.advance(TTL + timedelta(seconds=1))
+    with pytest.raises(SessionExpiredError):
+        channel.send_message(session, "late")
+    clock.now = START
+    assert list_sessions(channel)[session.session_id]["status"] == "invalid"
+
+
+def test_sessions_list_does_not_expose_keys(channel):
+    open_session(channel)
+    item = next(iter(list_sessions(channel).values()))
+    assert set(item) == {"sessionId", "status", "expiredAt"}
