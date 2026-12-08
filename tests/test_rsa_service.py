@@ -22,7 +22,11 @@ def test_generated_keys_are_base64(keys):
     assert keys.public_key != keys.private_key
 
 
-@pytest.mark.parametrize("text", ["Hello, RSA!", "Привіт, світе!", "", "x" * 190])
+@pytest.mark.parametrize(
+    "text",
+    ["Hello, RSA!", "Привіт, світе!", "", "x" * 190],
+    ids=["latin", "cyrillic", "empty", "max_190_bytes"],
+)
 def test_decrypt_returns_original_text(service, keys, text):
     cipher = service.encrypt(keys.public_key, text)
     assert service.decrypt(keys.private_key, cipher) == text
