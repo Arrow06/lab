@@ -34,11 +34,10 @@ def test_decrypt_returns_original_text(service, keys, text):
 
 def test_cipher_text_is_valid_base64_of_key_size(service, keys):
     cipher = service.encrypt(keys.public_key, "secret")
-    assert len(base64.b64decode(cipher, validate=True)) == 256  # 2048 bits
+    assert len(base64.b64decode(cipher, validate=True)) == 256
 
 
 def test_encryption_is_randomized(service, keys):
-    # OAEP padding is probabilistic: same input -> different cipher texts
     assert service.encrypt(keys.public_key, "same") != service.encrypt(keys.public_key, "same")
 
 

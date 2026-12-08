@@ -1,5 +1,3 @@
-"""Thread-safe in-memory storage for RSA key pairs."""
-
 import itertools
 import random
 import threading

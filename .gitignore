@@ -1,4 +1,3 @@
-# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -8,10 +7,8 @@ venv/
 build/
 dist/
 
-# macOS / IDE
 .DS_Store
 .idea/
 .vscode/
 
-# Assignment PDF (not part of the code base)
 *.pdf

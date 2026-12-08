@@ -1,5 +1,3 @@
-"""RSA service: key generation, encryption and decryption (RSA-OAEP, SHA-256)."""
-
 import base64
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -18,8 +16,6 @@ _OAEP = padding.OAEP(
 
 
 class RsaService:
-    """Implements IRsaService. All keys and cipher texts are base64 strings."""
-
     def generate_crypto_keys(self) -> RsaKeys:
         private_key = rsa.generate_private_key(
             public_exponent=PUBLIC_EXPONENT, key_size=KEY_SIZE

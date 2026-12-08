@@ -1,5 +1,3 @@
-"""Request/response models for the Web API (shown in Swagger UI)."""
-
 from pydantic import BaseModel, Field
 
 

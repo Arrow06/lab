@@ -1,5 +1,3 @@
-"""Service interfaces, mirroring IRsaService / IAesService from the assignment."""
-
 from typing import Protocol
 
 from .models import AesKey, RsaKeys

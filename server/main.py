@@ -1,5 +1,3 @@
-"""Web API that issues RSA keys and establishes an encrypted channel with clients."""
-
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, status
@@ -67,7 +65,7 @@ def create_app(initial_keys: int = INITIAL_RSA_KEYS) -> FastAPI:
     def generate_rsa_keys() -> RsaKeyIdResponse:
         try:
             keys = rsa_service.generate_crypto_keys()
-        except Exception as exc:  # noqa: BLE001 - report any crypto failure as 400
+        except Exception as exc:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, f"Failed to generate RSA keys: {exc}"
             ) from exc
