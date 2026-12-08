@@ -12,3 +12,6 @@ dist/
 .DS_Store
 .idea/
 .vscode/
+
+# Assignment PDF (not part of the code base)
+*.pdf
