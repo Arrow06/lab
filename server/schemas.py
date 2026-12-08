@@ -18,3 +18,31 @@ class RsaPublicKeyResponse(BaseModel):
     )
 
     model_config = {"populate_by_name": True}
+
+
+class CreateSessionRequest(BaseModel):
+    encrypted_data: str = Field(
+        alias="encryptedData",
+        description="JSON {\"sessionId\": int, \"key\": base64, \"iv\": base64} "
+        "encrypted with the RSA public key (OAEP/SHA-256) and encoded in base64",
+        examples=["Vx9kQ2s1b0J3Zk1aT2xr...base64...=="],
+    )
+
+    model_config = {"populate_by_name": True}
+
+
+class SessionConfirmation(BaseModel):
+    session_id: int = Field(alias="sessionId", examples=[482913])
+    status: str = Field(examples=["confirmed"])
+
+    model_config = {"populate_by_name": True}
+
+
+class EncryptedMessage(BaseModel):
+    encrypted_message: str = Field(
+        alias="encryptedMessage",
+        description="Message encrypted with the session AES key (AES-256-CBC, PKCS7), base64",
+        examples=["q3Jx0m3kP7xv5n1H2b8sLg=="],
+    )
+
+    model_config = {"populate_by_name": True}

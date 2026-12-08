@@ -2,7 +2,7 @@ import itertools
 import random
 import threading
 
-from crypto_common import RsaKeys
+from crypto_common import AesKey, RsaKeys
 
 
 class RsaKeyStorage:
@@ -31,3 +31,20 @@ class RsaKeyStorage:
     def __len__(self) -> int:
         with self._lock:
             return len(self._keys)
+
+
+class SessionStorage:
+    def __init__(self) -> None:
+        self._sessions: dict[int, AesKey] = {}
+        self._lock = threading.Lock()
+
+    def add(self, session_id: int, aes_key: AesKey) -> bool:
+        with self._lock:
+            if session_id in self._sessions:
+                return False
+            self._sessions[session_id] = aes_key
+            return True
+
+    def get(self, session_id: int) -> AesKey | None:
+        with self._lock:
+            return self._sessions.get(session_id)
