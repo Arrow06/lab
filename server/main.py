@@ -4,12 +4,16 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
+import jwt
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, Security, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from crypto_common import AesKey, AesService, HashService, RsaService
 
+from .auth import OidcSettings, TokenVerifier
 from .schemas import (
     CreateSessionRequest,
     EncryptedMessage,
@@ -24,10 +28,14 @@ from .storage import RsaKeyStorage, Session, SessionStorage
 INITIAL_RSA_KEYS = 10
 SESSION_EXPIRED_STATUS = 440
 SESSION_EXPIRES_IN_MINUTES = float(os.environ.get("SESSION_EXPIRES_IN_MINUTES", "1"))
+CORS_ORIGINS = os.environ.get("CORS_ORIGINS", "http://localhost:4200").split(",")
 
 DESCRIPTION = """
-Laboratory works No. 6–7 — distributed system with an encrypted communication channel,
-session expiration and data integrity checks.
+Laboratory works No. 6–8 — distributed system with an encrypted communication channel,
+session expiration, data integrity checks and OpenID Connect protection.
+
+Every endpoint requires an **access token** issued by Keycloak (realm `oidc-lab`, audience `lab-api`)
+in the `Authorization: Bearer <token>` header. Missing, invalid or ID tokens are rejected with **401**.
 
 * **crypto-keys** — generation and retrieval of RSA key pairs (RSA-2048, OAEP/SHA-256).
 * **secure-channel** — key exchange and encrypted messaging (AES-256-CBC, PKCS7) with SHA-256 integrity check.
@@ -50,6 +58,8 @@ TAGS = [
     {"name": "secure-channel", "description": "Session key exchange and encrypted messages."},
 ]
 
+UNAUTHORIZED = {401: {"model": ErrorResponse, "description": "Missing or invalid access token"}}
+
 RSA_ID_HEADER = {"x-rsa-id": {"description": "Identifier of the RSA key pair", "schema": {"type": "integer"}}}
 
 
@@ -61,7 +71,36 @@ def create_app(
     initial_keys: int = INITIAL_RSA_KEYS,
     session_expires_in: timedelta = timedelta(minutes=SESSION_EXPIRES_IN_MINUTES),
     clock: Callable[[], datetime] = utc_now,
+    token_verifier: TokenVerifier | None = None,
 ) -> FastAPI:
+    verifier = token_verifier or TokenVerifier(OidcSettings.from_env())
+    bearer = HTTPBearer(
+        auto_error=False,
+        description="Access token issued by Keycloak for the audience lab-api",
+    )
+
+    def require_access_token(
+        credentials: HTTPAuthorizationCredentials | None = Security(bearer),
+    ) -> dict:
+        if credentials is None:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                "Missing bearer token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        try:
+            return verifier.verify(credentials.credentials)
+        except jwt.PyJWKClientConnectionError as exc:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, "Identity provider is unavailable"
+            ) from exc
+        except jwt.PyJWTError as exc:
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                f"Invalid access token: {exc}",
+                headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+            ) from exc
+
     rsa_service = RsaService()
     aes_service = AesService()
     hash_service = HashService()
@@ -80,6 +119,15 @@ def create_app(
         description=DESCRIPTION,
         openapi_tags=TAGS,
         lifespan=lifespan,
+        dependencies=[Depends(require_access_token)],
+        responses=UNAUTHORIZED,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=CORS_ORIGINS,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "x-rsa-id", "x-session-id"],
+        expose_headers=["x-rsa-id"],
     )
     app.state.rsa_storage = rsa_storage
     app.state.session_storage = session_storage

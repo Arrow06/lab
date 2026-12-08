@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from client.__main__ import process_message
 from client.secure_client import SecureChannelClient, SessionExpiredError
 from server.main import create_app
+from tests.oidc_stub import auth_headers, make_verifier
 
 START = datetime(2026, 12, 8, 12, 0, 0, tzinfo=timezone.utc)
 TTL = timedelta(minutes=1)
@@ -29,7 +30,10 @@ def clock():
 
 @pytest.fixture
 def channel(clock):
-    with TestClient(create_app(initial_keys=1, session_expires_in=TTL, clock=clock)) as http:
+    app = create_app(
+        initial_keys=1, session_expires_in=TTL, clock=clock, token_verifier=make_verifier()
+    )
+    with TestClient(app, headers=auth_headers()) as http:
         yield SecureChannelClient(http)
 
 
