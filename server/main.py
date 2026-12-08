@@ -185,7 +185,7 @@ def create_app(
         session = Session(
             session_id=session_id,
             aes_key=aes_key,
-            expired_at=clock() + session_expires_in,
+            expired_at=(clock() + session_expires_in).replace(microsecond=0),
         )
         if not session_storage.add(session):
             raise HTTPException(
