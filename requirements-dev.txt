@@ -1,0 +1,4 @@
+-e ./crypto_common --config-settings editable_mode=compat
+-r server/requirements.txt
+-r client/requirements.txt
+pytest>=8
