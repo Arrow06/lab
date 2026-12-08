@@ -5,7 +5,7 @@ from datetime import datetime
 
 import httpx
 
-from crypto_common import AesKey, AesService, RsaService
+from crypto_common import AesKey, AesService, HashService, RsaService
 
 
 SESSION_EXPIRED_STATUS = 440
@@ -21,6 +21,10 @@ class SessionExpiredError(ServerError):
     pass
 
 
+class IntegrityError(Exception):
+    pass
+
+
 @dataclass(frozen=True)
 class Session:
     session_id: int
@@ -32,7 +36,9 @@ class Session:
 @dataclass(frozen=True)
 class Exchange:
     encrypted_request: str
+    request_hash: str
     encrypted_response: str
+    response_hash: str
     response: str
 
 
@@ -41,6 +47,7 @@ class SecureChannelClient:
         self._http = http
         self._rsa = RsaService()
         self._aes = AesService()
+        self._hash = HashService()
 
     def get_public_key(self) -> tuple[int, str]:
         response = self._check(self._http.get("/api/crypto-keys/rsa-public-key"))
@@ -77,18 +84,24 @@ class SecureChannelClient:
 
     def send_message(self, session: Session, text: str) -> Exchange:
         encrypted_request = self._aes.encrypt(session.aes_key, text)
+        request_hash = self._hash.compute_hash(text)
         response = self._check(
             self._http.post(
                 "/api/messages",
                 headers={"x-session-id": str(session.session_id)},
-                json={"encryptedMessage": encrypted_request},
+                json={"encryptedMessage": encrypted_request, "hash": request_hash},
             )
         )
-        encrypted_response = response.json()["encryptedMessage"]
+        body = response.json()
+        reply = self._aes.decrypt(session.aes_key, body["encryptedMessage"])
+        if not self._hash.verify(reply, body["hash"]):
+            raise IntegrityError("Integrity check failed: reply hash does not match")
         return Exchange(
             encrypted_request=encrypted_request,
-            encrypted_response=encrypted_response,
-            response=self._aes.decrypt(session.aes_key, encrypted_response),
+            request_hash=request_hash,
+            encrypted_response=body["encryptedMessage"],
+            response_hash=body["hash"],
+            response=reply,
         )
 
     @staticmethod

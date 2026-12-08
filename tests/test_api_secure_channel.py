@@ -6,10 +6,12 @@ from datetime import datetime, timezone
 import pytest
 
 from client.secure_client import SecureChannelClient, ServerError, Session
-from crypto_common import AesService, RsaService
+from crypto_common import AesService, HashService, RsaService
 
 rsa = RsaService()
 aes = AesService()
+hashes = HashService()
+ANY_HASH = "0" * 64
 
 
 def register(client, session_id=None, aes_key=None):
@@ -49,6 +51,8 @@ def test_full_secure_channel_scenario(client):
         assert base64.b64decode(exchange.encrypted_request, validate=True)
         assert base64.b64decode(exchange.encrypted_response, validate=True)
         assert text not in exchange.encrypted_response
+        assert exchange.request_hash == hashes.compute_hash(text)
+        assert exchange.response_hash == hashes.compute_hash(exchange.response)
         assert re.fullmatch(
             re.escape(text) + r"\. Received: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+",
             exchange.response,
@@ -104,13 +108,13 @@ def test_create_session_with_invalid_payload_returns_400(client):
 
 def test_message_unknown_session_returns_404(client):
     response = client.post(
-        "/api/messages", headers={"x-session-id": "1"}, json={"encryptedMessage": "AAAA"}
+        "/api/messages", headers={"x-session-id": "1"}, json={"encryptedMessage": "AAAA", "hash": ANY_HASH}
     )
     assert response.status_code == 404
 
 
 def test_message_without_header_returns_400(client):
-    response = client.post("/api/messages", json={"encryptedMessage": "AAAA"})
+    response = client.post("/api/messages", json={"encryptedMessage": "AAAA", "hash": ANY_HASH})
     assert response.status_code == 400
 
 
@@ -120,9 +124,10 @@ def test_message_encrypted_with_other_key_returns_400(client):
     response = client.post(
         "/api/messages",
         headers={"x-session-id": str(session_id)},
-        json={"encryptedMessage": aes.encrypt(other, "x" * 64)},
+        json={"encryptedMessage": aes.encrypt(other, "x" * 64), "hash": hashes.compute_hash("x" * 64)},
     )
     assert response.status_code == 400
+    assert "decrypted" in response.json()["detail"]
 
 
 def test_client_raises_server_error_for_unknown_session(client):
@@ -133,3 +138,47 @@ def test_client_raises_server_error_for_unknown_session(client):
     )
     with pytest.raises(ServerError, match="404"):
         channel.send_message(unknown, "hi")
+
+
+def send(client, session_id, encrypted_message, hash_value):
+    return client.post(
+        "/api/messages",
+        headers={"x-session-id": str(session_id)},
+        json={"encryptedMessage": encrypted_message, "hash": hash_value},
+    )
+
+
+def test_message_with_valid_hash_returns_reply_hash(client):
+    _, session_id, aes_key = register(client)
+    response = send(client, session_id, aes.encrypt(aes_key, "hello"), hashes.compute_hash("hello"))
+    assert response.status_code == 200
+    body = response.json()
+    reply = aes.decrypt(aes_key, body["encryptedMessage"])
+    assert body["hash"] == hashes.compute_hash(reply)
+
+
+def test_message_with_wrong_hash_returns_400(client):
+    _, session_id, aes_key = register(client)
+    response = send(client, session_id, aes.encrypt(aes_key, "hello"), hashes.compute_hash("hellO"))
+    assert response.status_code == 400
+    assert "Integrity" in response.json()["detail"]
+
+
+def test_replaced_message_fails_integrity_check(client):
+    _, session_id, aes_key = register(client)
+    original_hash = hashes.compute_hash("Transfer 100 UAH")
+    forged = aes.encrypt(aes_key, "Transfer 900 UAH")
+    response = send(client, session_id, forged, original_hash)
+    assert response.status_code == 400
+    assert "Integrity" in response.json()["detail"]
+
+
+def test_message_without_hash_returns_400(client):
+    _, session_id, aes_key = register(client)
+    response = client.post(
+        "/api/messages",
+        headers={"x-session-id": str(session_id)},
+        json={"encryptedMessage": aes.encrypt(aes_key, "hello")},
+    )
+    assert response.status_code == 400
+    assert "hash" in response.json()["detail"]

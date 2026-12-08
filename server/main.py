@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, 
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from crypto_common import AesKey, AesService, RsaService
+from crypto_common import AesKey, AesService, HashService, RsaService
 
 from .schemas import (
     CreateSessionRequest,
@@ -29,12 +29,13 @@ Laboratory works No. 6–7 — distributed system with an encrypted communicatio
 session expiration and data integrity checks.
 
 * **crypto-keys** — generation and retrieval of RSA key pairs (RSA-2048, OAEP/SHA-256).
-* **secure-channel** — key exchange and encrypted messaging (AES-256-CBC, PKCS7).
+* **secure-channel** — key exchange and encrypted messaging (AES-256-CBC, PKCS7) with SHA-256 integrity check.
 
 Key exchange flow:
 1. `GET /api/crypto-keys/rsa-public-key` — public key of a random pair, its id is in the `x-rsa-id` header.
 2. `POST /api/sessions` with `x-rsa-id` — session number, AES key and IV encrypted with that public key.
-3. `POST /api/messages` with `x-session-id` — AES-encrypted message; the reply is encrypted with the same key.
+3. `POST /api/messages` with `x-session-id` — AES-encrypted message and SHA-256 hash of the plain text;
+   the server checks the hash after decryption, the reply is encrypted with the same key and carries its own hash.
 
 A session is valid for a configured number of minutes (`SESSION_EXPIRES_IN_MINUTES`).
 Requests to an expired session are rejected with status **440**, the client then creates a new session.
@@ -61,6 +62,7 @@ def create_app(
 ) -> FastAPI:
     rsa_service = RsaService()
     aes_service = AesService()
+    hash_service = HashService()
     rsa_storage = RsaKeyStorage()
     session_storage = SessionStorage()
 
@@ -214,10 +216,12 @@ def create_app(
         summary="Send an encrypted message",
         description="Decrypts the message with the AES key of the session from `x-session-id`, "
         "appends `Received: <current UTC date and time>`, encrypts the result with the same key "
-        "and returns it. If the session has expired, it is marked invalid and status 440 is returned.",
+        "and returns it together with the SHA-256 hash of the reply. The hash of the request is "
+        "recomputed after decryption and compared with `hash`; on mismatch status 400 is returned. "
+        "If the session has expired, it is marked invalid and status 440 is returned.",
         response_model=EncryptedMessage,
         responses={
-            400: {"model": ErrorResponse, "description": "Missing header or message cannot be decrypted"},
+            400: {"model": ErrorResponse, "description": "Missing header, message cannot be decrypted or integrity check failed"},
             404: {"model": ErrorResponse, "description": "Session not found"},
             SESSION_EXPIRED_STATUS: {"model": ErrorResponse, "description": "Session expired"},
         },
@@ -232,8 +236,15 @@ def create_app(
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "Message cannot be decrypted with the session key"
             ) from exc
+        if not hash_service.verify(text, body.hash):
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, "Integrity check failed: hash does not match the message"
+            )
         reply = f"{text}. Received: {clock():%Y-%m-%d %H:%M:%S} UTC"
-        return EncryptedMessage(encrypted_message=aes_service.encrypt(session.aes_key, reply))
+        return EncryptedMessage(
+            encrypted_message=aes_service.encrypt(session.aes_key, reply),
+            hash=hash_service.compute_hash(reply),
+        )
 
     return app
 

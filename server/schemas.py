@@ -51,5 +51,11 @@ class EncryptedMessage(BaseModel):
         description="Message encrypted with the session AES key (AES-256-CBC, PKCS7), base64",
         examples=["q3Jx0m3kP7xv5n1H2b8sLg=="],
     )
+    hash: str = Field(
+        description="SHA-256 hash (hex) of the plain text, used to verify data integrity",
+        examples=["ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"],
+        min_length=64,
+        max_length=64,
+    )
 
     model_config = {"populate_by_name": True}

@@ -4,7 +4,7 @@ import sys
 
 import httpx
 
-from .secure_client import SecureChannelClient, ServerError, Session, SessionExpiredError
+from .secure_client import IntegrityError, SecureChannelClient, ServerError, Session, SessionExpiredError
 
 DEFAULT_SERVER_URL = "http://localhost:8000"
 EXIT_COMMANDS = {"", "exit"}
@@ -43,8 +43,11 @@ def establish_session(client: SecureChannelClient) -> Session:
 def exchange(client: SecureChannelClient, session: Session, text: str) -> None:
     result = client.send_message(session, text)
     print(f"[f] Відправлено зашифроване повідомлення: {result.encrypted_request}")
+    print(f"    SHA-256 повідомлення:  {result.request_hash}")
     print(f"[g] Отримано зашифровану відповідь:     {result.encrypted_response}")
+    print(f"    SHA-256 відповіді:     {result.response_hash}")
     print(f"[h] Розшифрована відповідь: {result.response}")
+    print("    Цілісність відповіді підтверджено: хеш збігається")
     print(f"    Номер сесії: {session.session_id}")
 
 
@@ -82,6 +85,8 @@ def main() -> int:
             except ServerError as exc:
                 session = None
                 print(f"Помилка сервера: {exc}")
+            except IntegrityError as exc:
+                print(f"Порушено цілісність даних: {exc}")
             except httpx.HTTPError as exc:
                 print(f"Не вдалося з'єднатися з сервером {args.server}: {exc}")
     print("До побачення!")
