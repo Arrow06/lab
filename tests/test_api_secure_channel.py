@@ -49,7 +49,7 @@ def test_full_secure_channel_scenario(client):
         assert base64.b64decode(exchange.encrypted_response, validate=True)
         assert text not in exchange.encrypted_response
         assert re.fullmatch(
-            re.escape(text) + r"\. Received: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}",
+            re.escape(text) + r"\. Received: \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} \S+",
             exchange.response,
         )
 

@@ -196,7 +196,7 @@ def create_app(initial_keys: int = INITIAL_RSA_KEYS) -> FastAPI:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "Message cannot be decrypted with the session key"
             ) from exc
-        reply = f"{text}. Received: {datetime.now():%Y-%m-%d %H:%M:%S}"
+        reply = f"{text}. Received: {datetime.now().astimezone():%Y-%m-%d %H:%M:%S %Z}"
         return EncryptedMessage(encrypted_message=aes_service.encrypt(aes_key, reply))
 
     return app
