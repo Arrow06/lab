@@ -1,0 +1,22 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">
+    <span class="brand-mark">🔐</span>
+    Secure Channel
+  </a>
+  <div class="topbar-actions">
+    @if (auth.authenticated()) {
+      <span class="user">{{ auth.userName() }}</span>
+      <button type="button" class="ghost" (click)="auth.logout()">Вийти</button>
+    } @else {
+      <button type="button" class="ghost" (click)="auth.login()">Увійти</button>
+    }
+  </div>
+</header>
+
+@if (auth.error(); as error) {
+  <p class="banner error">{{ error }}</p>
+}
+
+<main>
+  <router-outlet />
+</main>

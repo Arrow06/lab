@@ -1,0 +1,117 @@
+<div class="layout">
+  <div class="column">
+    <section class="card">
+      <div class="card-header">
+        <h2>Повідомлення</h2>
+        <span class="muted">Користувач: <strong>{{ auth.userName() }}</strong></span>
+      </div>
+
+      <form class="composer" (submit)="$event.preventDefault(); send()">
+        <input
+          type="text"
+          placeholder="Введіть повідомлення для сервера"
+          [value]="draft()"
+          (input)="draft.set($any($event.target).value)"
+          [disabled]="sending()"
+          autofocus
+        />
+        <button type="submit" class="primary" [disabled]="sending() || !draft().trim()">
+          {{ sending() ? 'Надсилання…' : 'Надіслати' }}
+        </button>
+      </form>
+
+      @if (channel.session(); as session) {
+        <p class="session-line">
+          Поточна криптографічна сесія <strong>№{{ session.sessionId }}</strong>
+          (RSA-ключ id={{ session.rsaId }}), дійсна до
+          <strong>{{ session.expiredAt | date: 'dd.MM.yyyy HH:mm:ss' }}</strong>
+        </p>
+      } @else {
+        <p class="session-line muted">
+          Криптографічна сесія буде створена під час надсилання першого повідомлення.
+        </p>
+      }
+
+      @if (error(); as message) {
+        <p class="banner error">{{ message }}</p>
+      }
+
+      <ul class="exchanges">
+        @for (item of exchanges(); track $index) {
+          <li class="exchange">
+            <div class="bubble outgoing">
+              <span class="caption">Початковий текст</span>
+              {{ item.text }}
+            </div>
+            <div class="bubble incoming">
+              <span class="caption">Розшифрована відповідь сервера</span>
+              {{ item.reply }}
+            </div>
+            <div class="meta">
+              <span class="tag">сесія №{{ item.sessionId }}</span>
+              <span class="tag ok">цілісність підтверджено (SHA-256)</span>
+              @if (item.renewedAfterExpiration) {
+                <span class="tag warn">нова сесія після 440</span>
+              }
+            </div>
+            <details class="cipher">
+              <summary>Зашифровані дані</summary>
+              <dl>
+                <dt>Запит (AES-256-CBC, base64)</dt>
+                <dd><code>{{ item.encryptedRequest }}</code></dd>
+                <dt>Хеш запиту</dt>
+                <dd><code>{{ item.requestHash }}</code></dd>
+                <dt>Відповідь (AES-256-CBC, base64)</dt>
+                <dd><code>{{ item.encryptedResponse }}</code></dd>
+                <dt>Хеш відповіді</dt>
+                <dd><code>{{ item.responseHash }}</code></dd>
+              </dl>
+            </details>
+          </li>
+        } @empty {
+          <li class="empty muted">Повідомлень ще немає.</li>
+        }
+      </ul>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <h2>Криптографічні сесії</h2>
+        <button type="button" class="ghost small" (click)="refreshSessions()">Оновити</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>№ сесії</th>
+            <th>Стан</th>
+            <th>Дійсна до (місцевий час)</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (session of sessions(); track session.sessionId) {
+            <tr>
+              <td>{{ session.sessionId }}</td>
+              <td>
+                <span class="tag" [class.ok]="session.status === 'valid'" [class.bad]="session.status === 'invalid'">
+                  {{ session.status === 'valid' ? 'валідна' : 'не валідна' }}
+                </span>
+              </td>
+              <td>{{ session.expiredAt | date: 'dd.MM.yyyy HH:mm:ss' }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="3" class="muted">Сесій ще немає.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      @if (sessionsLoadedAt(); as loadedAt) {
+        <p class="muted small-text">Отримано з GET /api/sessions о {{ loadedAt | date: 'HH:mm:ss' }}</p>
+      }
+    </section>
+  </div>
+
+  <div class="column">
+    <app-http-log-panel />
+  </div>
+</div>

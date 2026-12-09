@@ -1,0 +1,127 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.composer {
+  display: flex;
+  gap: 12px;
+}
+
+.composer input {
+  flex: 1;
+}
+
+.session-line {
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+.exchanges {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.exchange {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bubble {
+  padding: 10px 14px;
+  border-radius: 10px;
+  word-break: break-word;
+}
+
+.bubble .caption {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.outgoing {
+  background: var(--accent-soft);
+  align-self: flex-end;
+  max-width: 85%;
+}
+
+.incoming {
+  background: var(--surface-alt);
+  align-self: flex-start;
+  max-width: 85%;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cipher dl {
+  margin: 8px 0 0;
+}
+
+.cipher dt {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.cipher dd {
+  margin: 2px 0 0;
+}
+
+.cipher code {
+  word-break: break-all;
+}
+
+.empty {
+  padding: 8px 0;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th,
+td {
+  text-align: left;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.small-text {
+  font-size: 12px;
+  margin: 10px 0 0;
+}

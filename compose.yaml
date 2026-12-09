@@ -10,5 +10,18 @@ services:
     volumes:
       - keycloak-data:/opt/keycloak/data
 
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      OIDC_ISSUER: http://localhost:8080/realms/oidc-lab
+      OIDC_JWKS_URL: http://keycloak:8080/realms/oidc-lab/protocol/openid-connect/certs
+      OIDC_AUDIENCE: lab-api
+      CORS_ORIGINS: http://localhost:4200
+      SESSION_EXPIRES_IN_MINUTES: "1"
+    depends_on:
+      - keycloak
+
 volumes:
   keycloak-data:

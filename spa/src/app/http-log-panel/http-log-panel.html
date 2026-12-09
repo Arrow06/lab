@@ -1,0 +1,64 @@
+<section class="card panel">
+  <div class="card-header">
+    <h2>HTTP-обмін із сервером</h2>
+    <button type="button" class="ghost small" (click)="log.clear()" [disabled]="!log.entries().length">
+      Очистити
+    </button>
+  </div>
+
+  <ol class="entries">
+    @for (entry of log.entries(); track entry.id) {
+      <li class="entry" [class.failed]="!entry.ok">
+        <details>
+          <summary>
+            <span class="index">#{{ entry.id }}</span>
+            <span class="method">{{ entry.method }}</span>
+            <span class="url">{{ entry.url }}</span>
+            <span class="status" [class.ok]="entry.ok" [class.bad]="!entry.ok">{{ entry.status }}</span>
+            <span class="duration">{{ entry.durationMs }} мс</span>
+            @if (entry.label) {
+              <span class="label">{{ entry.label }}</span>
+            }
+          </summary>
+
+          <div class="part">
+            <h3>Запит <span class="muted">{{ entry.startedAt | date: 'HH:mm:ss.SSS' }}</span></h3>
+            <p class="line"><strong>{{ entry.method }}</strong> {{ entry.url }}</p>
+            <table class="headers">
+              @for (header of entry.requestHeaders | keyvalue: keepOrder; track header.key) {
+                <tr>
+                  <th>{{ header.key }}</th>
+                  <td>{{ header.value }}</td>
+                </tr>
+              }
+            </table>
+            @if (entry.requestBody !== null && entry.requestBody !== undefined) {
+              <pre>{{ entry.requestBody | json }}</pre>
+            }
+          </div>
+
+          <div class="part">
+            <h3>Відповідь</h3>
+            <p class="line">
+              <strong>{{ entry.status }} {{ entry.statusText }}</strong>
+              <span class="muted">· {{ entry.durationMs }} мс</span>
+            </p>
+            <table class="headers">
+              @for (header of entry.responseHeaders | keyvalue: keepOrder; track header.key) {
+                <tr>
+                  <th>{{ header.key }}</th>
+                  <td>{{ header.value }}</td>
+                </tr>
+              }
+            </table>
+            @if (entry.responseBody !== null && entry.responseBody !== undefined) {
+              <pre>{{ entry.responseBody | json }}</pre>
+            }
+          </div>
+        </details>
+      </li>
+    } @empty {
+      <li class="muted empty">Запитів до API ще не було.</li>
+    }
+  </ol>
+</section>

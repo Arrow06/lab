@@ -1,0 +1,23 @@
+<section class="hero card">
+  @if (auth.authenticated()) {
+    <h1>Вітаємо, {{ auth.userName() }}!</h1>
+    <p class="muted">
+      Ви увійшли через Keycloak. Тепер можна обмінюватися зашифрованими повідомленнями із сервером.
+    </p>
+    <div class="actions">
+      <a class="button primary" routerLink="/chat">Перейти до повідомлень</a>
+      <button type="button" class="ghost" (click)="auth.logout()">Вийти</button>
+    </div>
+  } @else {
+    <h1>Захищений обмін повідомленнями</h1>
+    <p class="muted">
+      Повідомлення шифруються в браузері алгоритмом AES-256, ключ сесії передається серверу під
+      захистом RSA-2048, а цілісність перевіряється за хешем SHA-256. Доступ до API надається лише
+      автентифікованим користувачам через OpenID Connect.
+    </p>
+    <div class="actions">
+      <button type="button" class="primary" (click)="auth.register()">Зареєструватися</button>
+      <button type="button" class="ghost" (click)="auth.login()">Увійти</button>
+    </div>
+  }
+</section>
