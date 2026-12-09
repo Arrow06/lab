@@ -53,6 +53,10 @@ class SecureChannelClient:
         response = self._check(self._http.get("/api/crypto-keys/rsa-public-key"))
         return int(response.headers["x-rsa-id"]), response.json()["publicKey"]
 
+    def list_sessions(self) -> tuple[int, list[dict]]:
+        response = self._check(self._http.get("/api/sessions"))
+        return response.status_code, response.json()
+
     def generate_secret_key(self) -> AesKey:
         return self._aes.generate_secret_key()
 
